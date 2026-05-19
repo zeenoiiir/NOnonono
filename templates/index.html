@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LU Decomposition Calculator | Doolittle Method</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script>
+        const savedTheme = localStorage.getItem("luCalculatorTheme");
+
+        if (savedTheme === "dark") {
+            document.documentElement.classList.add("dark-start");
+        }
+
+        window.MathJax = {
+            tex: { inlineMath: [["\\(", "\\)"], ["$", "$"]] },
+            svg: { fontCache: "global" }
+        };
+
+        window.addEventListener("afterprint", function () {
+            document.body.classList.remove("selective-print");
+            document.body.classList.remove("modal-open");
+            document.querySelectorAll(".hide-on-selected-print").forEach(function (section) {
+                section.classList.remove("hide-on-selected-print");
+            });
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+                closePrintPanel();
+            }
+        });
+
+
+        function getCalculatorResultData() {
+            const dataScript = document.getElementById("calculatorResultData");
+
+            if (!dataScript) {
+                alert("No calculator result available to export yet.");
+                return null;
+            }
+
+            return JSON.parse(dataScript.textContent);
+        }
+
+        function downloadTextFile(filename, content, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const link = document.createElement("a");
+
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            URL.revokeObjectURL(link.href);
+        }
+
+        function exportResultAsCSV() {
+            const data = getCalculatorResultData();
+
+            if (!data) {
+                return;
+            }
+
+            const rows = [];
+
+            rows.push(["Section", "Row", "Col", "Value"]);
+
+            function addMatrix(section, matrix) {
+                matrix.forEach(function (row, i) {
+                    row.forEach(function (value, j) {
+                        rows.push([section, i + 1, j + 1, value]);
+                    });
+                });
+            }
+
+            function addVector(section, vector) {
+                vector.forEach(function (value, i) {
+                    rows.push([section, i + 1, "", value]);
+                });
+            }
+
+            addMatrix("A", data.A);
+            addVector("b", data.b);
+            addMatrix("L", data.L);
+            addMatrix("U", data.U);
+            addVector("y", data.y);
+            addVector("x", data.x);
+            addVector("Ax", data.Ax);
+            rows.push(["determinant", "", "", data.determinant]);
+
+            const csvContent = rows
+                .map(function (row) {
+                    return row.map(function (cell) {
+                        return `"${String(cell).replaceAll('"', '""')}"`;
+                    }).join(",");
+                })
+                .join("\n");
+
+            downloadTextFile("lu_decomposition_result.csv", csvContent, "text/csv");
+        }
+
+        function exportResultAsText() {
+            const data = getCalculatorResultData();
+
+            if (!data) {
+                return;
+            }
+
+            function formatMatrix(title, matrix) {
+                let text = title + ":\n";
+                matrix.forEach(function (row) {
+                    text += "  [" + row.join(", ") + "]\n";
+                });
+                return text + "\n";
+            }
+
+            function formatVector(title, vector) {
+                return title + ": [" + vector.join(", ") + "]\n\n";
+            }
+
+            let text = "";
+            text += "LU Decomposition Result - Doolittle Method\n";
+            text += "Submitted by: Jazzel Jean A. Gentrolizo\n";
+            text += "Section: BS Computer Engineering - 2B\n\n";
+
+            text += formatMatrix("Matrix A", data.A);
+            text += formatVector("Vector b", data.b);
+            text += formatMatrix("Lower Triangular Matrix L", data.L);
+            text += formatMatrix("Upper Triangular Matrix U", data.U);
+            text += formatVector("Intermediate Vector y", data.y);
+            text += formatVector("Solution Vector x", data.x);
+            text += formatVector("Verification Ax", data.Ax);
+            text += "Determinant: " + data.determinant + "\n\n";
+
+            text += "Decomposition Steps:\n";
+            data.decomposition_steps.forEach(function (step, index) {
+                text += (index + 1) + ". " + step + "\n";
+            });
+
+            text += "\nForward Substitution Steps:\n";
+            data.forward_steps.forEach(function (step, index) {
+                text += (index + 1) + ". " + step + "\n";
+            });
+
+            text += "\nBack Substitution Steps:\n";
+            data.backward_steps.forEach(function (step, index) {
+                text += (index + 1) + ". " + step + "\n";
+            });
+
+            downloadTextFile("lu_decomposition_result.txt", text, "text/plain");
+        }
+</script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+    <aside class="right-side-nav" aria-label="Main navigation">
+        <a href="#home" class="side-nav-item" aria-label="Home">
+            <span class="side-nav-icon">⌂</span>
+            <span class="side-nav-label">Home</span>
+        </a>
+        <a href="#discussion" class="side-nav-item" aria-label="Discussion">
+            <span class="side-nav-icon">≡</span>
+            <span class="side-nav-label">Discussion</span>
+        </a>
+        <a href="#example1" class="side-nav-item" aria-label="Example 1">
+            <span class="side-nav-icon">①</span>
+            <span class="side-nav-label">Example 1</span>
+        </a>
+        <a href="#example2" class="side-nav-item" aria-label="Example 2">
+            <span class="side-nav-icon">②</span>
+            <span class="side-nav-label">Example 2</span>
+        </a>
+        <a href="#calculator" class="side-nav-item" aria-label="Calculator">
+            <span class="side-nav-icon">∑</span>
+            <span class="side-nav-label">Calculator</span>
+        </a>
+        <a href="#architecture" class="side-nav-item" aria-label="Architecture">
+            <span class="side-nav-icon">⌬</span>
+            <span class="side-nav-label">Architecture</span>
+        </a>
+    </aside>
+
+    <header id="home" class="print-section print-intro">
+        <div class="header-content">
+
+            <div class="hero-grid">
+            <div>
+                <span class="badge">Numerical Methods PIT</span>
+                <h1>LU Decomposition Calculator</h1>
+                <p>
+                    A Flask-based calculator for solving systems of linear equations using Doolittle's LU Decomposition Method.
+                </p>
+<button type="button" class="theme-toggle" id="themeToggle">
+                    <span id="themeIcon">🌙</span>
+                    <span id="themeText">Dark Mode</span>
+                </button>
+            </div>
+
+            <div class="hero-side">
+                <div class="student-card">
+                    <p class="student-label">Submitted by</p>
+                    <h2>Jazzel Jean A. Gentrolizo</h2>
+                    <p>BS Computer Engineering - 2B</p>
+                </div>
+
+                <div class="academic-ribbon" aria-hidden="true">
+                    <div class="paper-stack paper-one"></div>
+                    <div class="paper-stack paper-two"></div>
+                    <div class="formula-chip chip-one">A = LU</div>
+                    <div class="formula-chip chip-two">Ly = b</div>
+                    <div class="formula-chip chip-three">Ux = y</div>
+                </div>
+            </div></div>
+                    <div class="mug-steam steam-two"></div>
+                    <div class="mug-steam steam-three"></div>
+                    <div class="mug-body">
+                        <div class="mug-coffee">
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="mug-handle"></div>
+                    <div class="mug-shadow"></div>
+                </div>
+                    <div class="steam steam-two"></div>
+                    <div class="steam steam-three"></div>
+                    <div class="cup">
+                        <div class="coffee-surface"></div>
+                    </div>
+                    <div class="cup-handle"></div>
+                    <div class="saucer"></div>
+                </div>
+            </div>
+            </div>
+
+            <a href="#discussion" class="scroll-cue" aria-label="Scroll to content">
+                <span>Scroll</span>
+                <strong>⌄</strong>
+            </a>
+        </div>
+    </header>
+
+    <main>
+        <section class="card overview-card print-section print-intro">
+            <div>
+                <span class="badge">Project Overview</span>
+                <h2>What this calculator does</h2>
+                <p>
+                    This website explains LU Decomposition using Doolittle's Method,
+                    shows two worked examples, and provides an interactive calculator for different square matrix sizes
+                    that displays the matrices \(L\) and \(U\), the intermediate vector
+                    \(\mathbf{y}\), the final solution \(\mathbf{x}\), determinant, and verification.
+                </p>
+</div>
+
+            <div class="quick-links">
+                <a href="#discussion">Read Discussion</a>
+                <a href="#example1">View Example 1</a>
+                <a href="#example2">View Example 2</a>
+                <a href="#calculator">Use Calculator</a>
+            </div>
+        </section>
+
+        <section id="discussion" class="card print-section print-discussion">
+            <h2>Mathematical Discussion</h2>
+            <p>
+                LU decomposition is a direct method for solving a system of linear equations:
+            </p>
+
+            <div class="math-block">
+                \[
+                    A\mathbf{x}=\mathbf{b}
+                \]
+            </div>
+
+            <p>
+                In Doolittle's method, the coefficient matrix \(A\) is decomposed into a lower
+                triangular matrix \(L\) and an upper triangular matrix \(U\):
+            </p>
+
+            <div class="math-block">
+                \[
+                    A = LU
+                \]
+            </div>
+
+            <p>
+                The special feature of Doolittle's method is that the diagonal entries of \(L\)
+                are all equal to 1:
+            </p>
+
+            <div class="math-block">
+                \[
+                L =
+                \begin{bmatrix}
+                1 & 0 & 0\\
+                l_{21} & 1 & 0\\
+                l_{31} & l_{32} & 1
+                \end{bmatrix},
+                \quad
+                U =
+                \begin{bmatrix}
+                u_{11} & u_{12} & u_{13}\\
+                0 & u_{22} & u_{23}\\
+                0 & 0 & u_{33}
+                \end{bmatrix}
+                \]
+            </div>
+
+            <p>
+                Since \(A=LU\), the original system becomes:
+            </p>
+
+            <div class="math-block">
+                \[
+                    LU\mathbf{x}=\mathbf{b}
+                \]
+            </div>
+
+            <p>Let:</p>
+
+            <div class="math-block">
+                \[
+                    U\mathbf{x}=\mathbf{y}
+                \]
+            </div>
+
+            <p>Then solve the system in two stages:</p>
+
+            <div class="math-block">
+                \[
+                    L\mathbf{y}=\mathbf{b}
+                    \quad \text{then} \quad
+                    U\mathbf{x}=\mathbf{y}
+                \]
+            </div>
+
+            <p>
+                The first equation is solved using forward substitution. The second equation is
+                solved using back substitution.
+            </p>
+        </section>
+
+        <section id="example1" class="card print-section print-example1">
+            <h2>Worked Example 1</h2>
+            <p>Solve the system using Doolittle LU decomposition:</p>
+
+            <div class="math-block">
+                \[
+                A=
+                \begin{bmatrix}
+                2 & -1 & -2\\
+                -4 & 6 & 3\\
+                -4 & -2 & 8
+                \end{bmatrix},
+                \quad
+                \mathbf{b}=
+                \begin{bmatrix}
+                -2\\
+                9\\
+                -5
+                \end{bmatrix}
+                \]
+            </div>
+
+            <h3>Step 1: Final decomposed matrices</h3>
+            <div class="math-block">
+                \[
+                L=
+                \begin{bmatrix}
+                1 & 0 & 0\\
+                -2 & 1 & 0\\
+                -2 & -1 & 1
+                \end{bmatrix},
+                \quad
+                U=
+                \begin{bmatrix}
+                2 & -1 & -2\\
+                0 & 4 & -1\\
+                0 & 0 & 3
+                \end{bmatrix}
+                \]
+            </div>
+
+            <h3>Step 2: Forward substitution \(L\mathbf{y}=\mathbf{b}\)</h3>
+            <div class="math-block">
+                \[
+                y_1=-2
+                \]
+                \[
+                -2y_1+y_2=9
+                \Rightarrow
+                y_2=5
+                \]
+                \[
+                -2y_1-y_2+y_3=-5
+                \Rightarrow
+                y_3=-4
+                \]
+            </div>
+
+            <h3>Step 3: Back substitution \(U\mathbf{x}=\mathbf{y}\)</h3>
+            <div class="math-block">
+                \[
+                3x_3=-4
+                \Rightarrow
+                x_3=-1.333333
+                \]
+                \[
+                4x_2-x_3=5
+                \Rightarrow
+                x_2=0.916667
+                \]
+                \[
+                2x_1-x_2-2x_3=-2
+                \Rightarrow
+                x_1=-1.875
+                \]
+            </div>
+
+            <h3>Final Answer</h3>
+            <div class="math-block">
+                \[
+                \mathbf{x}=
+                \begin{bmatrix}
+                -1.875\\
+                0.916667\\
+                -1.333333
+                \end{bmatrix}
+                \]
+            </div>
+        </section>
+
+        <section id="example2" class="card print-section print-example2">
+            <h2>Worked Example 2</h2>
+            <p>Solve the system:</p>
+
+            <div class="math-block">
+                \[
+                A=
+                \begin{bmatrix}
+                4 & 3 & 2\\
+                2 & 1 & 4\\
+                6 & 5 & 3
+                \end{bmatrix},
+                \quad
+                \mathbf{b}=
+                \begin{bmatrix}
+                25\\
+                22\\
+                35
+                \end{bmatrix}
+                \]
+            </div>
+
+            <h3>Step 1: Final decomposed matrices</h3>
+            <div class="math-block">
+                \[
+                L=
+                \begin{bmatrix}
+                1 & 0 & 0\\
+                0.5 & 1 & 0\\
+                1.5 & -1 & 1
+                \end{bmatrix},
+                \quad
+                U=
+                \begin{bmatrix}
+                4 & 3 & 2\\
+                0 & -0.5 & 3\\
+                0 & 0 & 3
+                \end{bmatrix}
+                \]
+            </div>
+
+            <h3>Step 2: Forward substitution \(L\mathbf{y}=\mathbf{b}\)</h3>
+            <div class="math-block">
+                \[
+                y_1=25
+                \]
+                \[
+                0.5y_1+y_2=22
+                \Rightarrow
+                y_2=9.5
+                \]
+                \[
+                1.5y_1-y_2+y_3=35
+                \Rightarrow
+                y_3=7
+                \]
+            </div>
+
+            <h3>Step 3: Back substitution \(U\mathbf{x}=\mathbf{y}\)</h3>
+            <div class="math-block">
+                \[
+                3x_3=7
+                \Rightarrow
+                x_3=2.333333
+                \]
+                \[
+                -0.5x_2+3x_3=9.5
+                \Rightarrow
+                x_2=-5
+                \]
+                \[
+                4x_1+3x_2+2x_3=25
+                \Rightarrow
+                x_1=8.833333
+                \]
+            </div>
+
+            <h3>Final Answer</h3>
+            <div class="math-block">
+                \[
+                \mathbf{x}=
+                \begin{bmatrix}
+                8.833333\\
+                -5\\
+                2.333333
+                \end{bmatrix}
+                \]
+            </div>
+        </section>
+
+        <section id="calculator" class="card print-section print-calculator">
+            <h2>Interactive LU Decomposition Calculator</h2>
+            <p>
+                Choose a matrix size, then enter the values of matrix \(A\) and vector \(\mathbf{b}\).
+                The calculator will display \(L\), \(U\), \(\mathbf{y}\), \(\mathbf{x}\), determinant,
+                and verification \(A\mathbf{x}\).
+            </p>
+
+            {% if error %}
+                <div class="alert-error">{{ error }}</div>
+            {% endif %}
+
+            {% if result %}
+                <div class="alert-success">Calculation completed successfully.</div>
+            {% endif %}
+
+            <form method="POST" id="luForm" action="#result">
+                <div class="size-selector-card">
+                    <label for="matrix_size">
+                        <strong>Choose Matrix Size</strong>
+                        <span>Select the system size you want to solve.</span>
+                    </label>
+
+                    <select id="matrix_size" name="matrix_size" onchange="resizeMatrixForm()">
+                        {% for size in range(min_matrix_size, max_matrix_size + 1) %}
+                            <option value="{{ size }}" {% if matrix_size == size %}selected{% endif %}>
+                                {{ size }}×{{ size }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="dynamic-form-grid">
+                    <div>
+                        <h3>Matrix \(A\)</h3>
+                        <div id="matrixInput" class="dynamic-matrix-input" style="--matrix-size: {{ matrix_size }};">
+                            {% for i in range(matrix_size) %}
+                                {% for j in range(matrix_size) %}
+                                    <input
+                                        type="text"
+                                        name="a{{ i + 1 }}_{{ j + 1 }}"
+                                        value="{{ a_values[i][j] }}"
+                                        aria-label="A{{ i + 1 }}{{ j + 1 }}"
+                                    >
+                                {% endfor %}
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3>Vector \(\mathbf{b}\)</h3>
+                        <div id="vectorInput" class="dynamic-vector-input">
+                            {% for i in range(matrix_size) %}
+                                <input
+                                    type="text"
+                                    name="b{{ i + 1 }}"
+                                    value="{{ b_values[i] }}"
+                                    aria-label="b{{ i + 1 }}"
+                                >
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="button-row">
+                    <button type="submit">Solve using LU Decomposition</button>
+                    <button type="button" class="secondary-button" onclick="loadExampleThree()">Load 3×3 Example</button>
+                    <button type="button" class="secondary-button" onclick="loadExampleFour()">Load 4×4 Example</button>
+                    <button type="button" class="secondary-button" onclick="clearMatrixForm()">Clear Inputs</button>
+                    <button type="button" class="secondary-button" data-open-print>Print Options</button>
+                </div>
+            </form>
+        </section>
+
+        {% if result %}
+        <section id="result" class="card print-section print-result">
+            <div class="print-report-header">
+                <h1>LU Decomposition Calculator Result</h1>
+                <p id="printNameRow" class="hide-print-name"><strong>Name:</strong> <span id="printUserName"></span></p>
+                <p id="printSectionRow" class="hide-print-section"><strong>Section:</strong> <span id="printUserSection"></span></p>
+                <p><strong>Method:</strong> Doolittle LU Decomposition</p>
+            </div>
+            <div class="result-header">
+                <div>
+                    <span class="badge">Computed Output</span>
+                    <h2>Calculator Result</h2>
+                    <p class="result-note">The result now includes a compact equation summary, a boxed final answer, and detailed dropdown steps for the complete substitution process.</p>
+                </div>
+                <div class="result-actions">
+                    <button type="button" class="secondary-button" onclick="exportResultAsCSV()">Export CSV</button>
+                    <button type="button" class="secondary-button" onclick="exportResultAsText()">Export TXT</button>
+                </div>
+            </div>
+
+            <script type="application/json" id="calculatorResultData">
+                {{ result|tojson }}
+</script>
+
+            <div class="result-grid">
+                <div>
+                    <h3>Lower Triangular Matrix \(L\)</h3>
+                    <div class="table-wrap">
+                        <table>
+                            {% for row in result.L %}
+                            <tr>
+                                {% for value in row %}
+                                <td>{{ "%.6g"|format(value) }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <h3>Upper Triangular Matrix \(U\)</h3>
+                    <div class="table-wrap">
+                        <table>
+                            {% for row in result.U %}
+                            <tr>
+                                {% for value in row %}
+                                <td>{{ "%.6g"|format(value) }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="result-grid">
+                <div>
+                    <h3>Intermediate Vector \(\mathbf{y}\)</h3>
+                    <table>
+                        {% for value in result.y %}
+                        <tr><td>{{ "%.6g"|format(value) }}</td></tr>
+                        {% endfor %}
+                    </table>
+                </div>
+
+                <div>
+                    <h3>Solution Vector \(\mathbf{x}\)</h3>
+                    <table>
+                        {% for value in result.x %}
+                        <tr><td>{{ "%.6g"|format(value) }}</td></tr>
+                        {% endfor %}
+                    </table>
+                </div>
+            </div>
+
+            <h3>Determinant</h3>
+            <div class="math-block">
+                \[
+                    \det(A)=\prod u_{ii} = {{ "%.6g"|format(result.determinant) }}
+                \]
+            </div>
+
+            <div class="solution-summary-card">
+                <span class="badge">Solution Summary</span>
+                <h3>Forward Substitution \(L\mathbf{y}=\mathbf{b}\)</h3>
+                <div class="equation-box">
+                    {% for equation in result.forward_equations %}
+                        <p>\[ {{ equation|safe }} \]</p>
+                    {% endfor %}
+                </div>
+
+                <h3>Back Substitution \(U\mathbf{x}=\mathbf{y}\)</h3>
+                <div class="equation-box">
+                    {% for equation in result.backward_equations %}
+                        <p>\[ {{ equation|safe }} \]</p>
+                    {% endfor %}
+                </div>
+
+                <div class="final-answer-box print-box">
+                    <h3>Final Answer</h3>
+                    <div class="final-vector">
+                        \[
+                        \mathbf{x} =
+                        \begin{bmatrix}
+                        {% for value in result.x %}
+                            {{ "%.6g"|format(value) }}{% if not loop.last %}\\{% endif %}
+                        {% endfor %}
+                        \end{bmatrix}
+                        \]
+                    </div>
+                </div>
+            </div>
+
+            <h3>Verification \(A\mathbf{x}\)</h3>
+            <div class="table-wrap">
+                <table>
+                    <tr>
+                        <th>Computed \(A\mathbf{x}\)</th>
+                        <th>Original \(\mathbf{b}\)</th>
+                    </tr>
+                    {% for i in range(matrix_size) %}
+                    <tr>
+                        <td>{{ "%.6g"|format(result.Ax[i]) }}</td>
+                        <td>{{ "%.6g"|format(result.b[i]) }}</td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </div>
+
+            <div class="steps-panel">
+                <div class="steps-header">
+                    <div>
+                        <span class="badge">Step-by-Step Solution</span>
+                        <h3>Detailed Computation Process</h3>
+                    </div>
+                    <p>
+                        Open each dropdown to view the detailed calculations used by the LU decomposition calculator.
+                    </p>
+                </div>
+
+                <details class="step-dropdown">
+                    <summary>
+                        <span>Decomposition Steps</span>
+                        <small>Includes the actual substitutions, sums, divisions, and why some U entries become 0</small>
+                    </summary>
+                    <ol class="step-list">
+                        {% for step in result.decomposition_steps %}
+                            <li>{{ step }}</li>
+                        {% endfor %}
+                    </ol>
+                </details>
+
+                <details class="step-dropdown">
+                    <summary>
+                        <span>Forward Substitution Steps</span>
+                        <small>Shows each row calculation for the intermediate vector y</small>
+                    </summary>
+                    <ol class="step-list">
+                        {% for step in result.forward_steps %}
+                            <li>{{ step }}</li>
+                        {% endfor %}
+                    </ol>
+                </details>
+
+                <details class="step-dropdown">
+                    <summary>
+                        <span>Back Substitution Steps</span>
+                        <small>Shows each row calculation from bottom to top for the final vector x</small>
+                    </summary>
+                    <ol class="step-list">
+                        {% for step in result.backward_steps %}
+                            <li>{{ step }}</li>
+                        {% endfor %}
+                    </ol>
+                </details>
+            </div>
+        </section>
+        {% endif %}
+
+        <section id="architecture" class="card print-section print-architecture">
+            <h2>Project Architecture Overview</h2>
+            <div class="table-wrap">
+                <table>
+                    <tr>
+                        <th>File / Folder</th>
+                        <th>Purpose</th>
+                    </tr>
+                    <tr>
+                        <td><strong>app.py</strong></td>
+                        <td>Main Flask application, routes, form parsing, and result rendering.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>methods/lu_doolittle.py</strong></td>
+                        <td>Manual implementation of Doolittle LU decomposition, forward substitution, back substitution, determinant, and verification.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>templates/index.html</strong></td>
+                        <td>Discussion, worked examples, calculator form, and result display.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>static/style.css</strong></td>
+                        <td>Responsive styling, brown color palette, and dark mode layout.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>api/index.py</strong></td>
+                        <td>Vercel serverless entry point.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>vercel.json</strong></td>
+                        <td>Vercel deployment routing configuration.</td>
+                    </tr>
+                </table>
+            </div>
+
+            <h3>Safe User Input Parsing</h3>
+            <p>
+                The calculator reads each form value as text, trims extra spaces, checks if the value is empty,
+                and converts it to a floating-point number using Python's <code>float()</code>. If the input is
+                missing or non-numeric, the app shows an error message instead of running the LU algorithm.
+            </p>
+        </section>
+</main>
+
+    <footer class="print-section print-footer">
+        <strong>Jazzel Jean A. Gentrolizo</strong> · BS Computer Engineering - 2B<br>
+        LU Decomposition using Doolittle's Method | Numerical Methods PIT
+    </footer>
+
+    <script>
+        const minMatrixSize = {{ min_matrix_size }};
+        const maxMatrixSize = {{ max_matrix_size }};
+
+        function setValue(name, value) {
+            const input = document.querySelector(`[name="${name}"]`);
+            if (input) {
+                input.value = value;
+            }
+        }
+
+        function resizeMatrixForm() {
+            const size = Number(document.getElementById("matrix_size").value);
+            const matrixInput = document.getElementById("matrixInput");
+            const vectorInput = document.getElementById("vectorInput");
+
+            matrixInput.innerHTML = "";
+            vectorInput.innerHTML = "";
+            matrixInput.style.setProperty("--matrix-size", size);
+
+            for (let i = 1; i <= size; i++) {
+                for (let j = 1; j <= size; j++) {
+                    const input = document.createElement("input");
+                    input.type = "text";
+                    input.name = `a${i}_${j}`;
+                    input.setAttribute("aria-label", `A${i}${j}`);
+                    input.placeholder = `a${i}${j}`;
+                    input.value = i === j ? "1" : "0";
+                    matrixInput.appendChild(input);
+                }
+            }
+
+            for (let i = 1; i <= size; i++) {
+                const input = document.createElement("input");
+                input.type = "text";
+                input.name = `b${i}`;
+                input.setAttribute("aria-label", `b${i}`);
+                input.placeholder = `b${i}`;
+                input.value = "0";
+                vectorInput.appendChild(input);
+            }
+        }
+
+        function setMatrixSize(size) {
+            document.getElementById("matrix_size").value = size;
+            resizeMatrixForm();
+        }
+
+        function clearMatrixForm() {
+            const size = Number(document.getElementById("matrix_size").value);
+
+            for (let i = 1; i <= size; i++) {
+                for (let j = 1; j <= size; j++) {
+                    setValue(`a${i}_${j}`, "");
+                }
+                setValue(`b${i}`, "");
+            }
+        }
+
+        function loadExampleThree() {
+            const A = [
+                [2, -1, -2],
+                [-4, 6, 3],
+                [-4, -2, 8]
+            ];
+            const b = [-2, 9, -5];
+
+            setMatrixSize(3);
+            fillForm(A, b);
+        }
+
+        function loadExampleFour() {
+            const A = [
+                [4, 1, -2, 2],
+                [1, 3, 0, 1],
+                [-2, 0, 5, -1],
+                [2, 1, -1, 6]
+            ];
+            const b = [15, 10, 10, 20];
+
+            setMatrixSize(4);
+            fillForm(A, b);
+        }
+
+        function fillForm(A, b) {
+            const size = A.length;
+
+            for (let i = 0; i < size; i++) {
+                for (let j = 0; j < size; j++) {
+                    setValue(`a${i + 1}_${j + 1}`, A[i][j]);
+                }
+                setValue(`b${i + 1}`, b[i]);
+            }
+        }
+
+
+        function updateThemeButton() {
+            const isDark = document.body.classList.contains("dark-mode");
+            document.getElementById("themeIcon").textContent = isDark ? "☀️" : "🌙";
+            document.getElementById("themeText").textContent = isDark ? "Light Mode" : "Dark Mode";
+        }
+
+        function applySavedTheme() {
+            const savedTheme = localStorage.getItem("luCalculatorTheme");
+
+            if (savedTheme === "dark") {
+                document.body.classList.add("dark-mode");
+            }
+
+            updateThemeButton();
+        }
+
+        document.addEventListener("DOMContentLoaded", function () {
+            applySavedTheme();
+
+            document.getElementById("themeToggle").addEventListener("click", function () {
+                document.body.classList.toggle("dark-mode");
+
+                const theme = document.body.classList.contains("dark-mode") ? "dark" : "light";
+                localStorage.setItem("luCalculatorTheme", theme);
+
+                updateThemeButton();
+            });
+        });
+</script>
+
+
+
+<div id="printPanel" class="print-panel" aria-hidden="true">
+    <div class="print-panel-card" role="dialog" aria-modal="true" aria-labelledby="printPanelTitle">
+        <div class="print-panel-header">
+            <div>
+                <span class="badge">Print Options</span>
+                <h2 id="printPanelTitle">Choose what to print</h2>
+            </div>
+            <button type="button" class="close-print-panel" id="closePrintPanelBtn" aria-label="Close print options">×</button>
+        </div>
+
+        <p class="print-panel-note">
+            Select only the sections you want to include. Choose <strong>Calculator Result Only</strong>
+            if you only want to print your computed answer.
+        </p>
+
+        <div class="print-name-field">
+            <p class="print-name-question">Do you want to include a name on the printed PDF?</p>
+
+            <div class="print-name-choice">
+                <label>
+                    <input type="radio" name="includePrintName" value="yes">
+                    Yes, include name
+                </label>
+                <label>
+                    <input type="radio" name="includePrintName" value="no" checked>
+                    No, print without name
+                </label>
+            </div>
+
+            <div id="printNameInputWrap" class="print-name-input-wrap" hidden>
+                <label for="printNameInput">Name to appear on printed PDF</label>
+                <input type="text" id="printNameInput" placeholder="Enter user's full name" autocomplete="name">
+                <small>This name will appear in the black-and-white printed report.</small>
+            </div>
+        </div>
+
+
+        <div class="print-section-field">
+            <p class="print-section-question">Do you want to include a section on the printed PDF?</p>
+
+            <div class="print-section-choice">
+                <label>
+                    <input type="radio" name="includePrintSection" value="yes">
+                    Yes, include section
+                </label>
+                <label>
+                    <input type="radio" name="includePrintSection" value="no" checked>
+                    No, print without section
+                </label>
+            </div>
+
+            <div id="printSectionInputWrap" class="print-section-input-wrap" hidden>
+                <label for="printSectionInput">Section to appear on printed PDF</label>
+                <input type="text" id="printSectionInput" placeholder="Enter user's section">
+                <small>This section will appear in the black-and-white printed report.</small>
+            </div>
+        </div>
+
+        <div class="print-options-grid">
+            <label><input type="checkbox" value="intro"> Header and Overview</label>
+            <label><input type="checkbox" value="discussion"> Mathematical Discussion</label>
+            <label><input type="checkbox" value="example1"> Worked Example 1</label>
+            <label><input type="checkbox" value="example2"> Worked Example 2</label>
+            <label><input type="checkbox" value="calculator"> Calculator Input Form</label>
+            <label><input type="checkbox" value="result" checked> Calculator Result Only</label>
+            <label><input type="checkbox" value="architecture"> Project Architecture</label>
+            <label><input type="checkbox" value="footer"> Footer Information</label>
+        </div>
+
+        <div class="print-presets">
+            <button type="button" class="secondary-button" data-print-preset="result">Calculator Result Only</button>
+            <button type="button" class="secondary-button" data-print-preset="method">Discussion + Examples</button>
+            <button type="button" class="secondary-button" data-print-preset="all">Full Page</button>
+        </div>
+
+        <div class="button-row">
+            <button type="button" id="printSelectedBtn">Print Selected Sections</button>
+            <button type="button" class="secondary-button" id="cancelPrintPanelBtn">Cancel</button>
+        </div>
+    </div>
+</div>
+
+
+<script id="workingPrintOptionsScript">
+(function () {
+    function getPanel() {
+        return document.getElementById("printPanel");
+    }
+
+    function getNameChoice() {
+        const checked = document.querySelector('input[name="includePrintName"]:checked');
+        return checked ? checked.value : "no";
+    }
+
+    function getSectionChoice() {
+        const checked = document.querySelector('input[name="includePrintSection"]:checked');
+        return checked ? checked.value : "no";
+    }
+
+    function togglePrintNameInput() {
+        const wrap = document.getElementById("printNameInputWrap");
+        if (wrap) {
+            wrap.hidden = getNameChoice() !== "yes";
+        }
+    }
+
+    function togglePrintSectionInput() {
+        const wrap = document.getElementById("printSectionInputWrap");
+        if (wrap) {
+            wrap.hidden = getSectionChoice() !== "yes";
+        }
+    }
+
+    function openPrintPanel() {
+        const panel = getPanel();
+        if (!panel) {
+            alert("Print Options panel was not found.");
+            return;
+        }
+
+        panel.classList.add("show");
+        panel.setAttribute("aria-hidden", "false");
+        document.body.classList.add("modal-open");
+
+        togglePrintNameInput();
+        togglePrintSectionInput();
+
+        const first = panel.querySelector('input[name="includePrintName"]:checked') || panel.querySelector("button, input");
+        if (first) {
+            first.focus({ preventScroll: true });
+        }
+    }
+
+    function closePrintPanel() {
+        const panel = getPanel();
+        if (!panel) {
+            return;
+        }
+
+        panel.classList.remove("show");
+        panel.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("modal-open");
+    }
+
+    function preparePrintName() {
+        const printNameRow = document.getElementById("printNameRow");
+        const printUserName = document.getElementById("printUserName");
+        const nameInput = document.getElementById("printNameInput");
+
+        if (!printNameRow || !printUserName) {
+            return true;
+        }
+
+        if (getNameChoice() !== "yes") {
+            printUserName.textContent = "";
+            printNameRow.classList.add("hide-print-name");
+            return true;
+        }
+
+        const name = nameInput ? nameInput.value.trim() : "";
+
+        if (!name) {
+            alert("Please enter the name, or choose 'No, print without name'.");
+            if (nameInput) {
+                nameInput.focus();
+            }
+            return false;
+        }
+
+        printUserName.textContent = name;
+        printNameRow.classList.remove("hide-print-name");
+        localStorage.setItem("lu_print_user_name", name);
+        return true;
+    }
+
+
+    function preparePrintSection() {
+        const printSectionRow = document.getElementById("printSectionRow");
+        const printUserSection = document.getElementById("printUserSection");
+        const sectionInput = document.getElementById("printSectionInput");
+
+        if (!printSectionRow || !printUserSection) {
+            return true;
+        }
+
+        if (getSectionChoice() !== "yes") {
+            printUserSection.textContent = "";
+            printSectionRow.classList.add("hide-print-section");
+            return true;
+        }
+
+        const section = sectionInput ? sectionInput.value.trim() : "";
+
+        if (!section) {
+            alert("Please enter the section, or choose 'No, print without section'.");
+            if (sectionInput) {
+                sectionInput.focus();
+            }
+            return false;
+        }
+
+        printUserSection.textContent = section;
+        printSectionRow.classList.remove("hide-print-section");
+        localStorage.setItem("lu_print_user_section", section);
+        return true;
+    }
+
+    function setPrintChoices(values) {
+        document.querySelectorAll('#printPanel input[type="checkbox"]').forEach(function (checkbox) {
+            checkbox.checked = values.includes(checkbox.value);
+        });
+    }
+
+    function selectPrintPreset(preset) {
+        if (preset === "result") {
+            setPrintChoices(["result", "footer"]);
+        } else if (preset === "method") {
+            setPrintChoices(["intro", "discussion", "example1", "example2", "footer"]);
+        } else if (preset === "all") {
+            setPrintChoices(["intro", "discussion", "example1", "example2", "calculator", "result", "architecture", "footer"]);
+        }
+    }
+
+    function printSelectedSections() {
+        if (!preparePrintName()) {
+            return;
+        }
+
+        if (!preparePrintSection()) {
+            return;
+        }
+
+        const selected = Array.from(document.querySelectorAll('#printPanel input[type="checkbox"]:checked')).map(function (checkbox) {
+            return checkbox.value;
+        });
+
+        if (selected.length === 0) {
+            alert("Please choose at least one section to print.");
+            return;
+        }
+
+        document.body.classList.add("selective-print");
+
+        document.querySelectorAll(".print-section").forEach(function (section) {
+            section.classList.add("hide-on-selected-print");
+        });
+
+        selected.forEach(function (sectionName) {
+            document.querySelectorAll(".print-" + sectionName).forEach(function (section) {
+                section.classList.remove("hide-on-selected-print");
+            });
+        });
+
+        closePrintPanel();
+
+        setTimeout(function () {
+            window.print();
+        }, 200);
+    }
+
+    function resetAfterPrint() {
+        document.body.classList.remove("selective-print");
+        document.body.classList.remove("modal-open");
+
+        document.querySelectorAll(".hide-on-selected-print").forEach(function (section) {
+            section.classList.remove("hide-on-selected-print");
+        });
+    }
+
+    function initPrintOptions() {
+        document.querySelectorAll("[data-open-print]").forEach(function (button) {
+            button.addEventListener("click", openPrintPanel);
+        });
+
+        const closeButton = document.getElementById("closePrintPanelBtn");
+        const cancelButton = document.getElementById("cancelPrintPanelBtn");
+        const printButton = document.getElementById("printSelectedBtn");
+
+        if (closeButton) {
+            closeButton.addEventListener("click", closePrintPanel);
+        }
+
+        if (cancelButton) {
+            cancelButton.addEventListener("click", closePrintPanel);
+        }
+
+        if (printButton) {
+            printButton.addEventListener("click", printSelectedSections);
+        }
+
+        document.querySelectorAll("[data-print-preset]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                selectPrintPreset(button.getAttribute("data-print-preset"));
+            });
+        });
+
+        document.querySelectorAll('input[name="includePrintName"]').forEach(function (radio) {
+            radio.addEventListener("change", togglePrintNameInput);
+        });
+
+        document.querySelectorAll('input[name="includePrintSection"]').forEach(function (radio) {
+            radio.addEventListener("change", togglePrintSectionInput);
+        });
+
+        const nameInput = document.getElementById("printNameInput");
+        const savedName = localStorage.getItem("lu_print_user_name");
+        const sectionInput = document.getElementById("printSectionInput");
+        const savedSection = localStorage.getItem("lu_print_user_section");
+
+        if (nameInput && savedName) {
+            nameInput.value = savedName;
+        }
+
+        if (sectionInput && savedSection) {
+            sectionInput.value = savedSection;
+        }
+
+        if (nameInput) {
+            nameInput.addEventListener("keydown", function (event) {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    printSelectedSections();
+                }
+            });
+        }
+
+        if (sectionInput) {
+            sectionInput.addEventListener("keydown", function (event) {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    printSelectedSections();
+                }
+            });
+        }
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+                closePrintPanel();
+            }
+        });
+
+        togglePrintNameInput();
+        togglePrintSectionInput();
+    }
+
+    window.openPrintPanel = openPrintPanel;
+    window.closePrintPanel = closePrintPanel;
+    window.selectPrintPreset = selectPrintPreset;
+    window.printSelectedSections = printSelectedSections;
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initPrintOptions);
+    } else {
+        initPrintOptions();
+    }
+
+    window.addEventListener("afterprint", resetAfterPrint);
+})();
+</script>
+
+</body>
+</html>
